@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>방문증 현황</title>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#6b7280;--line:#e5e7eb;--ok:#15803d;--okbg:#e8f8ee;--busy:#b91c1c;--busybg:#fde2e2;--acc:#2563eb;--warn:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#16181d;--fg:#e6e8eb;--muted:#9aa3ad;--line:#2d3139;--ok:#4ade80;--okbg:#14331f;--busy:#fca5a5;--busybg:#4a1d1f;--acc:#60a5fa;--warn:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Malgun Gothic",sans-serif;padding:16px;max-width:900px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:15px;margin:22px 0 8px}
+.muted{color:var(--muted);font-size:12px}
+.stats{display:flex;gap:10px;margin:12px 0}
+.stat{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}
+.pass{border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;background:var(--okbg);color:var(--ok);font-weight:600;cursor:pointer;user-select:none;min-width:0}
+.pass.sel{background:var(--acc);color:#fff;border-color:var(--acc)}
+.pass.busy{background:var(--busybg);color:var(--busy);cursor:not-allowed;border-color:var(--busy);opacity:.85}
+.notice{margin:6px 0 10px;padding:12px 14px;border-radius:10px;border-left:4px solid #f59e0b;background:rgba(245,158,11,.12);font-size:14px;line-height:1.6}
+.notice b{display:block;margin-bottom:2px}
+.pass small{display:block;font-weight:400;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0;font-size:12px;color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 4px;text-align:left;vertical-align:middle}
+.numBadge{display:inline-block;min-width:44px;padding:6px 10px;border-radius:10px;background:var(--acc);color:#fff;font-size:20px;font-weight:800;text-align:center;line-height:1.2}
+.numBadge small{font-size:12px;font-weight:600;margin-left:1px}
+.numBadge{white-space:nowrap}
+td.info .who{font-weight:700;font-size:14px}
+td.info .sub{font-size:12px;color:var(--muted)}
+td .primary{padding:10px 16px;font-size:15px;font-weight:700}
+th{color:var(--muted);font-weight:600}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:block;font-size:12px;color:var(--muted);margin-top:8px}
+.req{color:var(--warn)}
+input,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;margin-top:3px}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+.msg{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:13px;display:none}
+.msg.err{display:block;background:var(--busybg);color:var(--warn)}
+.msg.ok{display:block;background:var(--okbg);color:var(--ok)}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<h1>방문증 현황 <span id="admBadge" style="display:none;font-size:12px;background:var(--acc);color:#fff;border-radius:6px;padding:2px 8px;vertical-align:middle">관리자 모드</span></h1>
+<div class="muted">사용가능한 번호만 선택할 수 있고, 대여 중인 번호는 자동으로 잠깁니다. 15초마다 자동 갱신됩니다.</div>
+<div id="status" class="msg"></div>
+
+<div class="stats">
+  <div class="stat"><span class="muted">사용가능</span><b id="cntAvail">-</b></div>
+  <div class="stat"><span class="muted">대여 중</span><b id="cntBusy">-</b></div>
+</div>
+
+<h2>번호 선택</h2>
+<div class="legend">
+  <span><i class="dot" style="background:var(--okbg);border:1px solid var(--ok)"></i>사용가능</span>
+  <span><i class="dot" style="background:var(--acc)"></i>선택됨</span>
+  <span><i class="dot" style="background:var(--busybg);border:1px solid var(--busy)"></i>대여 중 (선택 불가)</span>
+</div>
+<div id="grid" class="grid"></div>
+
+<h2>대여 등록</h2>
+<div class="muted">선택한 번호: <span id="selText">없음</span></div>
+<form id="loanForm">
+  <div class="row">
+    <label>방문 목적
+      <select name="purpose"><option>회의</option><option>신규입사</option><option>출입증 미소지</option><option>외주</option><option>납품·택배</option><option>공사·점검</option><option>기타</option></select>
+    </label>
+    <label>방문자 소속 <span class="req">*</span><input name="org" maxlength="40" required placeholder="예: ○○업체"><span id="orgHint" style="display:none;color:#f59e0b;font-size:12px;margin-top:3px">출입증 미소지: 본인 소속팀을 적어 주세요 (예: 경영지원팀)</span></label>
+    <label>방문자 성명<input name="name" maxlength="30"></label>
+    <label>방문 구역
+      <select name="zone"><option>1층 현장</option><option>2층 현장</option><option>3층 현장</option><option>4층 현장</option><option>7층</option><option>8층</option></select>
+    </label>
+    <label>담당자 <span class="req">*</span><input name="host" maxlength="20" required></label>
+    <label>담당자 연락처 <span class="req">*</span><input name="hostTel" type="tel" inputmode="numeric" maxlength="11" required placeholder="- 없이 숫자만 (예: 01012345678)"></label>
+    <label>사용 시작일 <span class="req">*</span><input type="date" name="start" required></label>
+    <label>반납 예정일 <span class="req">*</span><input type="date" name="end" required></label>
+  </div>
+  <div style="margin-top:12px"><button class="primary" type="submit" id="loanBtn" disabled>대여 등록</button></div>
+  <div id="loanMsg" class="msg"></div>
+</form>
+
+<h2 id="busyTitle">내가 대여한 방문증</h2>
+<div class="notice"><b>반납 안내</b>방문증은 <b style="display:inline">대여 등록한 휴대폰에서만</b> 반납할 수 있습니다.<br>다른 분이 대신 반납하거나 휴대폰이 바뀐 경우에는 경영지원팀에 문의해 주세요.</div>
+<table>
+  <tbody id="busyBody"></tbody>
+</table>
+
+
+<script>
+let S = {loaned:{}, logs:[], nums:[]};
+const sel = new Set();
+const $ = s => document.querySelector(s);
+
+// 이 휴대폰을 알아보기 위한 값 (브라우저에 저장, 화면에는 보이지 않음)
+function deviceToken(){
+  let t = '';
+  try { t = localStorage.getItem('visitorPassDevice') || ''; } catch(e){}
+  if (t.length < 16){
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    t = Array.from(a, b => b.toString(16).padStart(2,'0')).join('');
+    try { localStorage.setItem('visitorPassDevice', t); } catch(e){}
+  }
+  return t;
+}
+const TOKEN = deviceToken();
+// 관리자 링크: 주소 뒤 ?admin=키 (키가 맞는지는 서버가 확인)
+const ADMIN = new URLSearchParams(location.search).get('admin') || '';
+function showAdmin(on){ document.getElementById('admBadge').style.display = on ? 'inline-block' : 'none'; document.getElementById('busyTitle').textContent = on ? '대여 중인 방문증 (전체)' : '내가 대여한 방문증'; }
+
+function msg(el, t, k){ el.textContent = t; el.className = 'msg' + (k ? ' ' + k : ''); }
+function todayStr(){ const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+
+// 서버 함수 호출 (Apps Script)
+// 앱스크립트 웹 앱(데이터·알림 담당) 주소
+const API_URL = 'https://script.google.com/macros/s/AKfycbyXUEMHnFJ6W3v52Z969cqlL6eCpcCD6tPJ2xPgxKlift8PAxV4M435RWZ7VRpo_Q-z/exec';
+async function call(fn, ...args){
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn: fn, args: args }),
+    redirect: 'follow'
+  });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || '처리하지 못했습니다.');
+  return j.data;
+}
+
+function applyState(st){
+  S = st;
+  showAdmin(!!st.isAdmin);
+  for (const n of [...sel]) if (S.loaned[n]) sel.delete(n);
+  render();
+}
+
+// 일시적인 연결 끊김은 조용히 다시 시도하고, 계속 실패할 때만 안내
+let failCount = 0, busyRefresh = false;
+function showReconnect(){
+  const el = $('#status'); el.className = 'msg err'; el.textContent = '연결이 끊겼습니다. ';
+  const a = document.createElement('a');
+  a.href = location.href; a.textContent = '여기를 눌러 새로고침'; a.style.cssText = 'color:inherit;font-weight:700;text-decoration:underline';
+  el.appendChild(a);
+}
+async function refresh(){
+  if (busyRefresh || document.hidden) return;
+  busyRefresh = true;
+  try {
+    applyState(await call('getState', TOKEN, ADMIN));
+    if (failCount >= 3) msg($('#status'), '');
+    failCount = 0;
+  } catch(e){
+    failCount++;
+    if (failCount >= 3) showReconnect();
+  } finally { busyRefresh = false; }
+}
+
+function render(){
+  const busy = S.nums.filter(n => S.loaned[n]);
+  $('#cntAvail').textContent = S.nums.length - busy.length;
+  $('#cntBusy').textContent = busy.length;
+
+  const g = $('#grid'); g.textContent = '';
+  for (const n of S.nums){
+    const r = S.loaned[n];
+    const d = document.createElement('div');
+    d.className = 'pass' + (r ? ' busy' : '') + (!r && sel.has(n) ? ' sel' : '');
+    d.textContent = String(n);
+    if (r){
+      d.title = '대여 중 - 선택할 수 없습니다';
+    } else {
+      d.addEventListener('click', () => { sel.has(n) ? sel.delete(n) : sel.add(n); render(); });
+    }
+    g.appendChild(d);
+  }
+  $('#selText').textContent = sel.size ? [...sel].sort((a,b)=>a-b).join(', ') : '없음';
+  $('#loanBtn').disabled = sel.size === 0;
+
+  const tb = $('#busyBody'); tb.textContent = '';
+  const shown = busy.filter(n => S.isAdmin || S.loaned[n].mine);
+  if (!shown.length){ const td = tb.insertRow().insertCell(); td.colSpan = 3; td.className = 'muted'; td.textContent = S.isAdmin ? '대여 중인 방문증이 없습니다.' : '이 휴대폰으로 대여한 방문증이 없습니다.'; }
+  for (const n of shown){
+    const r = S.loaned[n]; const tr = tb.insertRow();
+    // 번호(크게) | 정보 | 반납 버튼
+    const c1 = tr.insertCell(); c1.style.width = '1%';
+    { const b = document.createElement('span'); b.className = 'numBadge'; b.textContent = String(n); const s = document.createElement('small'); s.textContent = '번'; b.appendChild(s); c1.appendChild(b); }
+    const c2 = tr.insertCell(); c2.className = 'info';
+    const l1 = document.createElement('div'); l1.className = 'who'; l1.textContent = (r.name ? r.name + ' · ' : '') + (r.org || ''); c2.appendChild(l1);
+    const l2 = document.createElement('div'); l2.className = 'sub'; l2.textContent = '담당 ' + (r.host || '-') + (r.hostTel ? ' · ' + r.hostTel : ''); c2.appendChild(l2);
+    const l3 = document.createElement('div'); l3.className = 'sub'; l3.textContent = '반납 예정 ' + (r.end || '-'); c2.appendChild(l3);
+    const c = tr.insertCell(); c.style.cssText = 'width:1%;white-space:nowrap;text-align:right';
+    if (r.mine || S.isAdmin){
+      const b = document.createElement('button'); b.className = 'primary'; b.textContent = '반납';
+      b.addEventListener('click', () => returnPass(n)); c.appendChild(b);
+    } else { c.className = 'muted'; c.textContent = '대여 중'; }
+  }
+
+}
+
+async function returnPass(n){
+  msg($('#status'), '반납 처리 중...', 'ok');
+  try { applyState(await call('giveBack', n, TOKEN, ADMIN)); msg($('#status'), n + '번 반납 처리되었습니다.', 'ok'); }
+  catch(e){ msg($('#status'), e.message, 'err'); }
+}
+
+$('#loanForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const m = $('#loanMsg');
+  const f = new FormData(e.target);
+  const payload = {
+    nums: [...sel].sort((a,b)=>a-b),
+    name: (f.get('name')||'').trim(), org: (f.get('org')||'').trim(),
+    purpose: f.get('purpose'), zone: f.get('zone'),
+    host: (f.get('host')||'').trim(), hostTel: (f.get('hostTel')||'').trim(),
+    start: f.get('start')||'', end: f.get('end')||'', token: TOKEN
+  };
+  $('#loanBtn').disabled = true; msg(m, '등록 중...', 'ok');
+  try {
+    applyState(await call('loan', payload, ADMIN));
+    sel.clear(); e.target.reset(); e.target.start.value = todayStr();
+    msg(m, '대여 등록이 완료되었습니다.', 'ok');
+  } catch(err){ msg(m, err.message, 'err'); }
+  render();
+});
+
+// 방문 목적이 '출입증 미소지'면 소속 칸 안내 바꾸기
+function orgGuide(){
+  const f = $('#loanForm');
+  const noCard = f.purpose.value === '출입증 미소지';
+  f.org.placeholder = noCard ? '본인 소속팀 (예: 경영지원팀)' : '예: ○○업체';
+  $('#orgHint').style.display = noCard ? 'block' : 'none';
+}
+$('#loanForm').purpose.addEventListener('change', orgGuide);
+// 연락처는 숫자만 입력되게
+$('#loanForm').hostTel.addEventListener('input', e => { const v = e.target.value.replace(/\D/g, ''); if (v !== e.target.value) e.target.value = v; });
+$('#loanForm').addEventListener('reset', () => setTimeout(orgGuide, 0));
+orgGuide();
+
+$('input[name=start]').value = todayStr();
+refresh();
+setInterval(refresh, 15000);
+// 화면을 다시 켜거나 앱으로 돌아오면 바로 갱신
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+render();
+</script>
+</body>
+</html>
