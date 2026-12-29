@@ -183,6 +183,8 @@ function render(){
 
   const tb = $('#busyBody'); tb.textContent = '';
   const shown = busy.filter(n => S.isAdmin || S.loaned[n].mine);
+  // 빌린 순서(대여일시 오래된 것부터)로 정렬
+  shown.sort((a, b) => String(S.loaned[a].ts || '').localeCompare(String(S.loaned[b].ts || '')) || a - b);
   if (!shown.length){ const td = tb.insertRow().insertCell(); td.colSpan = 3; td.className = 'muted'; td.textContent = S.isAdmin ? '대여 중인 방문증이 없습니다.' : '이 휴대폰으로 대여한 방문증이 없습니다.'; }
   for (const n of shown){
     const r = S.loaned[n]; const tr = tb.insertRow();
@@ -192,7 +194,7 @@ function render(){
     const c2 = tr.insertCell(); c2.className = 'info';
     const l1 = document.createElement('div'); l1.className = 'who'; l1.textContent = (r.name ? r.name + ' · ' : '') + (r.org || ''); c2.appendChild(l1);
     const l2 = document.createElement('div'); l2.className = 'sub'; l2.textContent = '담당 ' + (r.host || '-') + (r.hostTel ? ' · ' + r.hostTel : ''); c2.appendChild(l2);
-    const l3 = document.createElement('div'); l3.className = 'sub'; l3.textContent = '반납 예정 ' + (r.end || '-'); c2.appendChild(l3);
+    const l3 = document.createElement('div'); l3.className = 'sub'; l3.textContent = (r.ts ? '대여 ' + r.ts + ' · ' : '') + '반납 예정 ' + (r.end || '-'); c2.appendChild(l3);
     const c = tr.insertCell(); c.style.cssText = 'width:1%;white-space:nowrap;text-align:right';
     if (r.mine || S.isAdmin){
       const b = document.createElement('button'); b.className = 'primary'; b.textContent = '반납';
